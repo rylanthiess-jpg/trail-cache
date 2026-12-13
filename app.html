@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trip split | Trail Cache</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f6f7f3;color:#172f32;font:17px/1.45 Arial,sans-serif;margin:auto;max-width:980px;padding:0 5% 60px}
+nav{padding:22px 0;display:flex;justify-content:space-between;border-bottom:1px solid}
+a{color:inherit;text-underline-offset:5px}
+h1{font:normal clamp(3rem,8vw,5rem)/1 Arial,sans-serif;margin:40px 0 0;letter-spacing:normal}
+form{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:18px 12px}
+label{font-size:1rem}
+input,button,textarea{font:inherit;color:inherit;border-radius:5px;padding:10px;border:1px solid #869594}
+input{display:block;width:100%;margin-top:5px}
+button{cursor:pointer;background:transparent}
+button:hover{background:#deebe8;color:#132628}
+aside{padding:28px;background:#173739;color:white;border-radius:10px}
+output{display:block;font:normal 3.6rem Arial,sans-serif;color:#ffcf9c}
+section{display:flex;justify-content:space-between;margin:8px 0}
+hr{border:0;border-top:1px solid #6e908d;margin:18px 0}
+textarea{width:100%;margin-top:12px;color:#173739}
+#note{font-size:1rem}
+@media(max-width:720px){form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav><a href="scratch.html">Trail Cache</a><a href="index.html">Résumé</a></nav>
+<h1>Trip split</h1>
+<p>My 4Runner gets expensive fast. Here’s how much we’d each pay.</p>
+<form id="trip">
+<div>
+<div class="inputs">
+<label>Round trip (mi)<input name="miles" type="number" min="0" max="99999" step="any" required value="180"></label>
+<label>Gas mileage (mpg)<input name="mpg" type="number" min="1" max="999" step="any" required value="17"></label>
+<label>Gas ($/gal)<input name="gas" type="number" min="0" max="99" step="any" required value="3.50"></label>
+<label>People incl. driver<input name="people" type="number" min="1" max="20" required value="4"></label>
+<label>Camping ($)<input name="camp" type="number" min="0" max="99999" step=".01" required value="40"></label>
+<label>Total food ($)<input name="food" type="number" min="0" max="99999" step=".01" required value="60"></label>
+</div>
+<p><label><input id="other" type="checkbox" style="display:inline;width:auto"> Someone besides the driver paid for food</label></p>
+<button type="reset">Reset</button>
+</div>
+<aside>
+<div aria-live="polite"><span>Per person</span><output id="share"></output>
+<div id="bill"></div>
+<hr><div id="note"></div></div>
+<p><button id="copy" type="button">Copy for group chat</button></p>
+<textarea aria-label="Trip summary" readonly hidden rows="6"></textarea>
+</aside>
+</form>
+<script>
+const form=document.querySelector('form'), other=document.querySelector('#other');
+const share=document.querySelector('#share'), bill=document.querySelector('#bill');
+const note=document.querySelector('#note'), copy=document.querySelector('#copy'), box=document.querySelector('textarea');
+const money=cents=>'$'+(cents/100).toFixed(2);
+function update(){
+  copy.textContent='Copy for group chat';
+  box.hidden=true;
+  copy.disabled=!form.checkValidity();
+  if(copy.disabled){
+    share.textContent='—';bill.textContent='';
+    note.textContent='Check '+form.querySelector(':invalid').parentElement.textContent.trim()+'. Enter a valid number.';
+    return;
+  }
+  const val=name=>form.elements[name].valueAsNumber;
+  const n=val('people'), fuel=Math.round(100*val('miles')/val('mpg')*val('gas'));
+  const camp=Math.round(100*val('camp')), food=Math.round(100*val('food'));
+  const total=fuel+camp+food, each=Math.round(total/n);
+  other.disabled=n===1;
+  if(n===1)other.checked=false;
+  share.textContent=money(each);
+  const items=[['Gas',fuel],['Camping',camp],['Food',food],['Total',total]];
+  bill.innerHTML=items.map(([label,value])=>'<section>'+label+'<b>'+money(value)+'</b></section>').join('');
+  const parts=[];
+  if(n===1)parts.push('Solo trip. You cover the total.');
+  else{
+    const base=Math.floor(total/n), left=total%n;
+    const balance=Array.from({length:n},(_,i)=>(i===0?total-(other.checked?food:0):i===1&&other.checked?food:0)-base-(i<left?1:0));
+    const name=i=>i===0?'Driver':i===1&&other.checked?'Grocery buyer':'Rider '+i;
+    for(let i=0;i<n;i++){
+      for(let j=0;j<n && balance[i]<0;j++){
+        if(balance[j]<=0)continue;
+        const amount=Math.min(-balance[i],balance[j]);
+        parts.push(name(i)+' pays '+name(j).toLowerCase()+' '+money(amount)+'.');
+        balance[i]+=amount;balance[j]-=amount;
+      }
+    }
+    if(!parts.length)parts.push('All settled.');
+    if(left)parts.push('Shares differ by one cent to match the total.');
+  }
+  note.style.whiteSpace='pre-line';note.textContent=parts.join('\n');
+  box.value='Trip total: '+money(total)+' for '+n+' (about '+money(each)+' each).\n'+note.textContent;
+}
+form.oninput=update;
+form.onreset=()=>setTimeout(update,0);
+form.onsubmit=e=>e.preventDefault();
+copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(box.value);copy.textContent='Copied'}
+  catch{box.hidden=false;box.select();copy.textContent='Select and copy below'}
+};
+update();
+</script>
+</body></html>
